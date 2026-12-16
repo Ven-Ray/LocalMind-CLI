@@ -5,17 +5,6 @@ venv/
 __pycache__/
 *.py[cod]
 
-.pytest_cache/
-.mypy_cache/
-
-# Coverage reports and directories
-coverage/
-htmlcov/
-*.coverage
-coverage.xml
-
-node_modules/
-
 .DS_Store
 
 # LocalMind conversation log (configurable via LOCALMIND_LOG_PATH; default below)
