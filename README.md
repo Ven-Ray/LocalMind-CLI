@@ -1,269 +1,112 @@
-# LocalMind CLI
+# LocalMind — Agent Skills package
 
-CLI chat application with conversation memory, multi-provider support (LM Studio, Ollama, Anthropic Claude), append-only CSV logging, and keyword-based historical context retrieval.
+LocalMind is a portable [Agent Skills](https://agentskills.io/specification) package that gives any AI coding agent a persistent, configurable conversation-memory log stored as CSV on your own machine. Everything runs locally: no network service and no third-party Python dependencies for the core logging script.
 
-Provider is selected via the `MODEL_PROVIDER` environment variable; defaults to LM Studio. The app creates `data/memory_log.csv` automatically if it doesn't exist.
+## What it does
 
-## Features
+- Appends every recorded message (user or assistant) to an append-only CSV log with columns `timestamp, session_id, role, message`.
+- Retrieves historical context across sessions via keyword search of that log.
+- Lets you choose exactly where the log lives — per-project temporary, user-global persistent, skill-repo-local, or any custom path (table below).
 
-- **LangChain conversation memory** using custom `SimpleChatHistory` class for active session history
-- **Multiple LLM providers**: LM Studio (default), Ollama, Anthropic Claude
-- **Provider selection** via `MODEL_PROVIDER` environment variable
-- **Append-only CSV logging** of all conversations to `data/memory_log.csv`
-- **Historical context retrieval** from CSV using lightweight keyword matching
-- **Relevant follow-up questions** generated based on current and historical context
-- **Two separate memory types**: active in-memory history + historical CSV context
+## When to use it
 
-## Project Structure
+- You want your coding agent to remember, recall, or review past conversations.
+- You want cross-session context for ongoing work across projects.
+- You want conversation logs in a specific location you control, with clear privacy trade-offs.
 
-```text
-langchain-memory-demo/
-├── app.py              # Main CLI application
-├── requirements.txt    # Python dependencies
-├── .env.example        # Environment configuration template
-├── .gitignore          # Git ignore rules
-├── README.md           # This file
-├── Note.md             # Implementation notes for project owner
-├── tests/
-│   └── test_app.py     # Unit tests (pytest)
-└── data/
-    └── .gitkeep        # Ensures data directory is tracked by Git
-```
+## Requirements
 
-The application automatically creates `data/memory_log.csv` when it does not exist. The CSV file stores conversation history with columns: `timestamp`, `session_id`, `role`, `message`.
+- Python 3 on PATH (for the bundled log script `scripts/localmind_log.py`, standard library only).
+- Any AI coding harness that supports the Agent Skills format — or none at all: the skill is plain markdown plus an optional script, so any agent can be pointed at this directory by path.
 
-## Dependencies
+## Log storage options
 
-| Package | Purpose |
-|---------|---------|
-| `langchain` | Core LangChain framework for building LLM applications |
-| `langchain-core` | LangChain core abstractions (prompts, chains, runnables) |
-| `langchain-openai` | OpenAI-compatible API integration (used for LM Studio) |
-| `langchain-ollama` | Ollama local model server integration |
-| `langchain-anthropic` | Anthropic Claude API integration |
-| `python-dotenv` | Load environment variables from `.env` file |
+The destination is controlled by one environment variable, `LOCALMIND_LOG_PATH` (absolute or relative path to the CSV file; `~` is expanded). When unset, the default is `.localmind/LocalMind.csv` relative to the current working directory. Parent directories are created automatically before the first write. Choose at install/configure time:
 
-## Setup Instructions
+| Option | Where logs are written | Persistence / privacy trade-off |
+|---|---|---|
+| A. Per-project temporary (inside the repository the skill is working in) | `<working-project>/.localmind/LocalMind.csv` — **gitignored by default** (`.localmind/` and `LocalMind.csv` added to the project's `.gitignore`; no version history, no tracking) | Tied to that project; disappears with it; no cross-project leakage. Best for scratch/experimental work. The filename `LocalMind.csv` is temporary by design — not tracked, erased when the project is deleted. |
+| B. User-global persistent | Linux: `~/.local/share/localmind-cli/LocalMind.csv` (XDG); macOS: `~/Library/Application Support/localmind-cli/`; Windows: `%LOCALAPPDATA%\localmind-cli\` | Memory persists across projects, sessions, and reinstalls. One shared history everywhere. |
+| C. Skill-repo-local | `<skill-install-dir>/.localmind/LocalMind.csv` | Travels with the repo clone; shared by all sessions using that install; removed if the install dir is deleted. |
+| D. Custom path | Any user-specified location via `LOCALMIND_LOG_PATH` | User-managed; maximum flexibility. |
 
-### macOS / Linux
+Privacy note: the log contains full conversation text (user and assistant messages). Temporary storage means less persistence on disk; global storage means a long-lived record. Record your chosen value in the `.env` file at the install location, then confirm with `python scripts/localmind_log.py path`, which prints the resolved absolute path actually in use. For option A, also add `.localmind/` and `LocalMind.csv` to the working project's `.gitignore` (or a global gitignore rule).
+
+## Installation & harness notes
+
+Installation is manual by design — there are no installer scripts. All targets below are first-class; pick whichever matches your setup.
+
+### OpenCode (user-level)
+
+Convention verified on this machine: `~/.config/opencode/skills/<skill-name>/SKILL.md` (one directory per skill). Copy or symlink:
 
 ```bash
-# Create virtual environment
-python3 -m venv .venv
-
-# Activate virtual environment
-source .venv/bin/activate
-
-# Upgrade pip
-python -m pip install --upgrade pip
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Copy example environment file
-cp .env.example .env
-
-# Edit .env with your configuration (see below)
-
-# Run the application
-python app.py
+# copy
+cp -r . ~/.config/opencode/skills/localmind-cli/
+# — or — symlink (stays in sync with the repo)
+ln -s "$(pwd)" ~/.config/opencode/skills/localmind-cli
 ```
 
-### Windows PowerShell
+### Claude Code (user-level)
 
-```powershell
-# Create virtual environment
-py -3 -m venv .venv
+No `~/.claude` directory exists on this machine, so this path could not be verified locally. It is documented per the commonly cited convention and should be confirmed at execution time against your installed version:
 
-# Activate virtual environment
-.\.venv\Scripts\Activate.ps1
-
-# Upgrade pip
-python -m pip install --upgrade pip
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Copy example environment file
-Copy-Item .env.example .env
-
-# Edit .env with your configuration (see below)
-
-# Run the application
-python app.py
-```
-
-## Environment Configuration
-
-Edit `.env` to configure your LLM provider. The `MODEL_PROVIDER` variable selects which provider to use (case-insensitive). Supported values: `lmstudio`, `ollama`, `anthropic`. If not set, defaults to `lmstudio`.
-
-### LM Studio (Default)
-
-```env
-MODEL_PROVIDER=lmstudio
-LM_STUDIO_BASE_URL=http://localhost:1234/v1
-LM_STUDIO_MODEL=your-loaded-model-identifier
-```
-
-**How it works**: LM Studio exposes an OpenAI-compatible API. The application uses LangChain's `ChatOpenAI` integration with the LM Studio server URL and a placeholder API key (`"lm-studio"`). This is suitable for LM Studio and other OpenAI-compatible local servers.
-
-### Ollama
-
-```env
-MODEL_PROVIDER=ollama
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=your-ollama-model-name
-```
-
-**How it works**: The application uses LangChain's `ChatOllama` integration to communicate with the Ollama server.
-
-### Anthropic Claude
-
-```env
-MODEL_PROVIDER=anthropic
-ANTHROPIC_API_KEY=your-anthropic-api-key
-ANTHROPIC_MODEL=claude-3-5-sonnet-latest
-```
-
-**How it works**: The application uses LangChain's `ChatAnthropic` integration with your Anthropic API key.
-
-## LM Studio Setup Guide
-
-1. **Download and install LM Studio**: Visit [lmstudio.ai](https://lmstudio.ai) and download the installer for your platform.
-
-2. **Download a model**: Open LM Studio, go to the "Models" tab (left sidebar), search for a model you want (e.g., `llama-3`, `mistral`), and click Download. Wait for the download to complete.
-
-3. **Load the model**: In the "Chat" tab, select your downloaded model from the dropdown at the bottom of the screen. Click "Load Model".
-
-4. **Start the server**: Go to the "Server" tab (left sidebar). Ensure the correct model is selected in the dropdown. Click "Start Server". The default URL is `http://localhost:1234/v1`.
-
-5. **Find your model identifier**: In LM Studio, go to the "Models" tab and find your downloaded model. The identifier is shown below the model name (e.g., `llama-3-8b-instruct.Q4_K_M`). Use this exact identifier in your `.env` file as `LM_STUDIO_MODEL`.
-
-## Ollama Setup Guide
-
-1. **Install Ollama**: Visit [ollama.com](https://ollama.com) and download the installer for your platform. Follow the installation instructions.
-
-2. **Download a model**: Open a terminal and run:
-   ```bash
-   ollama pull llama3
-   ```
-   Replace `llama3` with any available Ollama model name (see [Ollama library](https://ollama.com/library)).
-
-3. **Start the server**: On most platforms, Ollama starts automatically when you install it. If not, run:
-   ```bash
-   ollama serve
-   ```
-
-4. **Configure .env**: Set `OLLAMA_MODEL` to the name of your installed model (e.g., `llama3`).
-
-## Anthropic Claude Setup Guide
-
-1. **Get an API key**: Sign up at [console.anthropic.com](https://console.anthropic.com) and create an API key from your account settings.
-
-2. **Configure .env**: Set `ANTHROPIC_API_KEY` to your API key and choose a model name for `ANTHROPIC_MODEL` (e.g., `claude-3-5-sonnet-latest`, `claude-3-opus-latest`).
-
-## Running the CLI
-
-After setup, run:
 ```bash
-python app.py
+mkdir -p ~/.claude/skills
+cp -r . ~/.claude/skills/localmind-cli/
+# — or — symlink
+ln -s "$(pwd)" ~/.claude/skills/localmind-cli
 ```
 
-The application starts an interactive CLI session. Type your messages and press Enter. The assistant responds using the configured LLM provider.
+### Project-level skill directories
 
-### CLI Commands
+Where a harness supports per-project skills, place this directory in the project's skill location (the exact directory name varies by harness; e.g. an `skills/` tree kept inside the repo) for project-scoped use only. Symlinking works here too:
 
-| Command | Description |
-|---------|-------------|
-| `history` | Display active in-memory conversation history for this session |
-| `clear` | Clear active in-memory history (CSV log is preserved) |
-| `quit` or `exit` | Exit the application |
+```bash
+ln -s /path/to/LocalMind-CLI <project>/skills/localmind-cli
+```
 
-Commands are case-insensitive. Any other input is treated as a user message to send to the assistant.
+### Generic — any directory, path-based usage
 
-The system maintains two separate memory types: **active in-memory history** (per-session, lost on exit) and **historical CSV context** (permanent, keyword-retrieved across sessions). Provider selection is driven by the `MODEL_PROVIDER` environment variable.
+The skill is plain markdown plus an optional Python script with no harness-specific dependencies in its core instructions. Any agent can be pointed at this directory by path: hand it `SKILL.md` and follow the commands listed there (`python scripts/localmind_log.py log|query|path`). This works on setups that have no skills-directory convention at all — for example a generic agent-skills folder such as `~/.agents/skills/`.
 
-## How It Works
+## Usage
 
-### LangChain Implementation
+All commands run with Python 3 from any directory. Set `LOCALMIND_LOG_PATH` first if you chose option B, C, or D:
 
-The application uses several key LangChain components:
+- Append a message: `python scripts/localmind_log.py log <user|assistant> "<message text>" [--session ID]`
+- Keyword search of history: `python scripts/localmind_log.py query "<keywords>" [--limit N]`
+- Confirm the resolved destination: `python scripts/localmind_log.py path`
 
-- **`ChatPromptTemplate`**: Constructs prompts with system instructions, conversation history placeholder, historical context, and user input
-- **`MessagesPlaceholder`**: Inserts active conversation history into the prompt at runtime
-- **`SimpleChatHistory`**: Custom in-memory chat history class that stores active session messages (lost when application exits)
-- **`store` dictionary**: Maps session IDs to their `SimpleChatHistory` instances
+Detailed log-storage behavior is documented in `references/log-storage.md`.
 
-The conversation flow is:
-1. User types a message in the CLI
-2. Application retrieves relevant historical context from CSV using keyword matching
-3. User message is logged to CSV before model request
-4. Chain is invoked with user input, active history (via `store[session_id].messages`), and retrieved historical context
-5. Model generates response
-6. Assistant response is logged to CSV after successful completion
-7. Response is displayed in CLI
+## Rollback contract
 
-### Active In-Memory History vs CSV Historical Context
+The pre-skill-conversion state of this repository is recoverable from git history at any time. The rollback anchor is the tag `pre-skill-conversion` (at commit `931caef`, with a matching local branch `backup/pre-skill-conversion`). Recovery commands, as you would type them:
 
-The application maintains two separate types of memory:
+**Full revert to the tagged snapshot:**
 
-1. **Active in-memory history** (`SimpleChatHistory`): Stores messages for the current session only. Provides conversation continuity within a single run. Lost when the application exits. Cleared with the `clear` command.
+```bash
+# inspect the tagged state without changing your branch
+git checkout pre-skill-conversion
 
-2. **Historical CSV context** (`data/memory_log.csv`): Append-only log of all conversations across all sessions. Never used to restore active memory. Used as a read-only source for retrieving relevant past information via keyword matching before each model request. Persists across application runs and is not affected by the `clear` command.
+# or move main back onto it (discards later commits from main's tip)
+git reset --hard pre-skill-conversion
+```
 
-This separation ensures that:
-- Active conversation flows naturally within a session
-- Past conversations inform future questions without cluttering active history
-- The CSV log grows over time as a permanent record
-- Clearing active memory doesn't lose historical context
+**Undo a single commit while keeping history append-only:**
 
-### Keyword-Based Historical Retrieval
+```bash
+git revert <sha>
+```
 
-Before each model request, the application searches the CSV log for relevant past entries using lightweight keyword matching:
+**Uninstall the skill from your harnesses** — remove the symlink(s) created during manual installation:
 
-1. **Tokenization**: Text is converted to lowercase and split into words (alphanumeric tokens)
-2. **Stop word removal**: Common English stop words are filtered out
-3. **Relevance scoring**: Each historical entry is scored by counting overlapping keywords with the current query
-4. **Sorting**: Entries are sorted by relevance score (descending), then by timestamp (newest first for ties)
-5. **Limiting**: Only the top N entries (default: 10) are returned
+```bash
+rm ~/.config/opencode/skills/localmind-cli   # OpenCode install (if present)
+rm ~/.agents/skills/localmind-cli            # generic agent-skills install (if present)
+```
 
-This approach is simple, fast, and requires no external services or embeddings. It's not semantic search - it matches literal keywords rather than meaning. However, it effectively retrieves relevant past conversations when users ask about similar topics using similar words.
+## License
 
-### Automatic CSV Creation
-
-The application automatically creates the `data/` directory and `data/memory_log.csv` file if they don't exist:
-
-- On startup, before the CLI loop begins
-- Defensively before any read or write operation (in case the file was manually deleted while running)
-
-If the CSV file is missing or empty, it's recreated with the header row. Existing conversation data is never overwritten or deleted during normal operation. The application can recover from a missing CSV file without failing.
-
-### Follow-Up Questions Using Relevant Context
-
-The system prompt instructs the model to generate 1-3 relevant follow-up questions after answering each user question. These questions leverage:
-
-- **Active conversation history**: To avoid asking about topics already discussed in this session
-- **Retrieved historical context**: To make follow-ups more relevant based on past conversations and interests
-
-The model is instructed to ask concise, useful questions that would improve its answer or explore related topics, while avoiding repetitive or unrelated questions. If no follow-up question is useful, it writes "None."
-
-## Security Considerations
-
-- **`.env` file**: Contains API keys and configuration. Never commit `.env` to Git (it's in `.gitignore`).
-- **API keys**: Store securely. Rotate periodically if exposed.
-- **CSV logs**: Contain conversation text including any sensitive information you share. The CSV is stored locally on your machine.
-- **Local providers** (LM Studio, Ollama): Run on localhost; data doesn't leave your machine unless the model sends it elsewhere.
-- **Remote providers** (Anthropic): Data is sent to their servers for processing.
-
-## Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| `Connection refused` or timeout errors | Ensure your LLM server (LM Studio/Ollama) is running and accessible at the configured URL |
-| Model not loaded error in LM Studio | Load a model in LM Studio before starting the application |
-| Invalid model identifier | Check the exact model name/identifier in your provider's interface |
-| Missing `.env` file | Copy `.env.example` to `.env` and configure it |
-| Placeholder values still in `.env` | Replace all placeholder values with actual configuration |
-| CSV file errors | The application recreates missing or empty CSV files automatically. Check file permissions if issues persist |
-| Malformed CSV rows | The application skips malformed rows during retrieval; they don't crash the app |
-| Incompatible endpoint | Ensure your provider supports the API format used by LangChain's integration |
+MIT — see `LICENSE`.

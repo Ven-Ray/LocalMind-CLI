@@ -58,32 +58,54 @@ the install location, then confirm by printing the resolved absolute path actual
 in use (`python scripts/localmind_log.py path`). For option A, also add
 `.localmind/` and `LocalMind.csv` to the working project's `.gitignore`.
 
+The log is append-only; columns are `timestamp, session_id, role, message` — one
+row per message. The header row is written automatically on first use.
+
+## Log commands
+
+All commands run with Python 3 from any directory; no third-party dependencies.
+Set `LOCALMIND_LOG_PATH` first if you chose option B, C, or D:
+
+- Append a message: `python scripts/localmind_log.py log <user|assistant> "<message text>" [--session ID]`
+- Keyword search of history: `python scripts/localmind_log.py query "<keywords>" [--limit N]`
+- Confirm the resolved destination: `python scripts/localmind_log.py path`
+
 ## Core instructions (harness-neutral)
 
 1. Read this file top to bottom before first use.
 2. Determine the log destination per the configuration table above; set
    `LOCALMIND_LOG_PATH` accordingly or accept the default, then confirm with
    `python scripts/localmind_log.py path`.
-3. To append a conversation record, run:
-   `python scripts/localmind_log.py log <user|assistant> "<message>" [--session ID]`
-4. To retrieve historical context, run:
-   `python scripts/localmind_log.py query "<keywords>" [--limit N]` and return
-   matching rows to the user on request.
+3. To append a conversation record, run `python scripts/localmind_log.py log`
+   with the role and message text (see "Log commands" above).
+4. To retrieve historical context, run `python scripts/localmind_log.py query`
+   and return matching rows to the user on request.
 5. Never commit the log file; keep it ignored in any repository you operate within.
 
 ## Installation & harness notes
 
-This skill is plain markdown plus optional scripts — any agent that supports the
-Agent Skills format can use it, and any agent can be pointed at this directory by
-path. Manual installation (no installer scripts):
+This section is the only harness-aware part of this file; everything above it is
+harness-neutral. Installation is manual by design — there are no installer scripts.
+All targets below are first-class; pick whichever matches your setup.
 
-- **OpenCode (user-level):** copy or symlink this directory to
-  `~/.config/opencode/skills/localmind-cli/`.
-- **Claude Code (user-level):** copy or symlink to `~/.claude/skills/localmind-cli/`
-  (verify the current convention at execution time).
+- **OpenCode (user-level):** convention verified on the reference machine:
+  `~/.config/opencode/skills/<skill-name>/SKILL.md` (one directory per skill).
+  Copy or symlink this directory to `~/.config/opencode/skills/localmind-cli/`:
+  `cp -r . ~/.config/opencode/skills/localmind-cli/` or
+  `ln -s "$(pwd)" ~/.config/opencode/skills/localmind-cli`.
+- **Claude Code (user-level):** no `~/.claude` directory existed on the reference
+  machine, so this path is documented per the commonly cited convention and should
+  be confirmed against your installed version at execution time. Copy or symlink to
+  `~/.claude/skills/localmind-cli/`: `mkdir -p ~/.claude/skills &&
+  cp -r . ~/.claude/skills/localmind-cli` or
+  `ln -s "$(pwd)" ~/.claude/skills/localmind-cli`.
 - **Project-level:** where a harness supports per-project skill directories, place
-  this directory there for project-scoped use.
-- **Generic:** point any compatible agent at this path; the core instructions above
-  are self-contained and contain no harness-specific tool names.
+  this directory (or a symlink to it) in the project's skill location for
+  project-scoped use; the exact directory name varies by harness.
+- **Generic — any directory, path-based usage:** the core instructions above are
+  self-contained and contain no harness-specific tool names. Any agent can be
+  pointed at this directory by path (e.g. a generic agent-skills folder such as
+  `~/.agents/skills/`); hand it this file and run the commands listed under
+  "Log commands".
 
 Detailed log-storage behavior is documented in `references/log-storage.md`.
