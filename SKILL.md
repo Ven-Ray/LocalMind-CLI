@@ -1,0 +1,89 @@
+---
+name: localmind-cli
+description: >-
+  LocalMind is a portable Agent Skills package that gives any AI coding agent a
+  persistent, configurable conversation-memory log. Use it when you want to record
+  assistant conversations to an append-only CSV file with a user-chosen storage
+  location (per-project temporary and gitignored, user-global XDG/AppData/
+  LOCALAPPDATA, skill-repo-local, or a custom path via the LOCALMIND_LOG_PATH
+  environment variable), retrieve historical context across sessions by keyword,
+  and generate follow-up questions. Keywords: localmind, memory log, conversation
+  history, CSV log, persistent memory, cross-session context, offline-first,
+  portable skill, agent skills package.
+license: MIT (see bundled LICENSE file)
+metadata:
+  author: Ven-Ray
+  version: "0.1.0"
+---
+
+# LocalMind — Agent Skills package
+
+LocalMind gives an AI coding agent a durable conversation-memory log stored as CSV
+on the user's own machine. Everything is local; no network service is required.
+
+## When to use this skill
+
+- The user asks you to remember, recall, or review past conversations.
+- The user wants cross-session context for ongoing work.
+- The user asks where conversation logs are stored and wants a specific location.
+
+## Prerequisites
+
+- Python 3 available on PATH (for the bundled log script).
+- No third-party dependencies: `scripts/localmind_log.py` uses only the standard
+  library (`pathlib`, `csv`, `argparse`). See `references/log-storage.md` for
+  storage options and exact commands.
+
+## Configuration: choosing log storage
+
+The log destination is controlled by one environment variable,
+`LOCALMIND_LOG_PATH` (absolute or relative path to the CSV file). When it is
+unset, the default is `.localmind/LocalMind.csv` relative to the current working
+directory (temporary; keep it gitignored). Parent directories are created
+automatically before the first write.
+
+Present these options to the user at install/configure time:
+
+| Option | Where logs are written | Trade-off |
+|---|---|---|
+| A. Per-project temporary | `<working-project>/.localmind/LocalMind.csv` (gitignore it) | Tied to one project; disappears with it; no cross-project leakage |
+| B. User-global persistent | Linux `~/.local/share/localmind-cli/`, macOS `~/Library/Application Support/localmind-cli/`, Windows `%LOCALAPPDATA%\localmind-cli\` | Persists across projects, sessions, reinstalls |
+| C. Skill-repo-local | `<skill-install-dir>/.localmind/LocalMind.csv` | Travels with the repo clone; removed if install dir is deleted |
+| D. Custom path | Any path set in `LOCALMIND_LOG_PATH` | Maximum flexibility; user-managed |
+
+Explain the privacy implication: the log contains full conversation text (user and
+assistant messages). Temporary storage means less persistence on disk; global
+storage means a long-lived record. Record the chosen value in the `.env` file at
+the install location, then confirm by printing the resolved absolute path actually
+in use (`python scripts/localmind_log.py path`). For option A, also add
+`.localmind/` and `LocalMind.csv` to the working project's `.gitignore`.
+
+## Core instructions (harness-neutral)
+
+1. Read this file top to bottom before first use.
+2. Determine the log destination per the configuration table above; set
+   `LOCALMIND_LOG_PATH` accordingly or accept the default, then confirm with
+   `python scripts/localmind_log.py path`.
+3. To append a conversation record, run:
+   `python scripts/localmind_log.py log <user|assistant> "<message>" [--session ID]`
+4. To retrieve historical context, run:
+   `python scripts/localmind_log.py query "<keywords>" [--limit N]` and return
+   matching rows to the user on request.
+5. Never commit the log file; keep it ignored in any repository you operate within.
+
+## Installation & harness notes
+
+This skill is plain markdown plus optional scripts — any agent that supports the
+Agent Skills format can use it, and any agent can be pointed at this directory by
+path. Manual installation (no installer scripts):
+
+- **OpenCode (user-level):** copy or symlink this directory to
+  `~/.config/opencode/skills/localmind-cli/`.
+- **Claude Code (user-level):** copy or symlink to `~/.claude/skills/localmind-cli/`
+  (verify the current convention at execution time).
+- **Project-level:** where a harness supports per-project skill directories, place
+  this directory there for project-scoped use.
+- **Generic:** point any compatible agent at this path; the core instructions above
+  are self-contained and contain no harness-specific tool names.
+
+Detailed log-storage behavior is documented in `references/log-storage.md`.
