@@ -1,16 +1,9 @@
 ---
 name: localmind-cli
 description: >-
-  LocalMind is a portable Agent Skills package that gives any AI coding agent a
-  persistent, configurable conversation-memory log. Use it when you want to record
-  assistant conversations to an append-only CSV file with a user-chosen storage
-  location (per-project temporary and gitignored, user-global XDG/AppData/
-  LOCALAPPDATA, skill-repo-local, or a custom path via the LOCALMIND_LOG_PATH
-  environment variable), retrieve historical context across sessions by keyword,
-  and generate follow-up questions. Keywords: localmind, memory log, conversation
-  history, CSV log, persistent memory, cross-session context, offline-first,
-  portable skill, agent skills package.
+  LocalMind gives any AI coding agent a persistent conversation-memory log: appends user and assistant messages to an append-only CSV at a chosen location (per-project temporary, user-global XDG/AppData/LOCALAPPDATA, repo-local, or custom via LOCALMIND_LOG_PATH) and searches history by keyword. Use when the user asks to remember, recall, or review past conversations or wants cross-session context. Keywords: localmind, memory log, conversation history, CSV log, persistent memory, offline-first.
 license: MIT (see bundled LICENSE file)
+compatibility: Requires Python 3 on PATH; standard library only; no network access.
 metadata:
   author: Ven-Ray
   version: "0.1.0"
@@ -18,94 +11,67 @@ metadata:
 
 # LocalMind — Agent Skills package
 
-LocalMind gives an AI coding agent a durable conversation-memory log stored as CSV
-on the user's own machine. Everything is local; no network service is required.
-
 ## When to use this skill
 
 - The user asks you to remember, recall, or review past conversations.
 - The user wants cross-session context for ongoing work.
-- The user asks where conversation logs are stored and wants a specific location.
+- The user asks where logs are stored.
 
 ## Prerequisites
 
-- Python 3 available on PATH (for the bundled log script).
-- No third-party dependencies: `scripts/localmind_log.py` uses only the standard
-  library (`pathlib`, `csv`, `argparse`). See `references/log-storage.md` for
-  storage options and exact commands.
+Verify the interpreter first: run `python3 --version`; if no Python 3 exists, stop and tell the user how to install it — do not attempt logging.
 
 ## Configuration: choosing log storage
 
-The log destination is controlled by one environment variable,
-`LOCALMIND_LOG_PATH` (absolute or relative path to the CSV file). When it is
-unset, the default is `.localmind/LocalMind.csv` relative to the current working
-directory (temporary; keep it gitignored). Parent directories are created
-automatically before the first write.
+The destination is one environment variable, `LOCALMIND_LOG_PATH`. Unset → `.localmind/LocalMind.csv` relative to the CWD; parent dirs are auto-created. Because the default follows the working directory, set `LOCALMIND_LOG_PATH` to an absolute path for any history that must be searchable across sessions and projects; otherwise each directory starts a fresh log.
 
-Present these options to the user at install/configure time:
+Set `LOCALMIND_LOG_PATH=<absolute path>` in the harness's environment configuration or shell profile so it is present for every session, then confirm with `python3 scripts/localmind_log.py path` — it prints the resolved absolute path actually in use.
 
-| Option | Where logs are written | Trade-off |
-|---|---|---|
-| A. Per-project temporary | `<working-project>/.localmind/LocalMind.csv` (gitignore it) | Tied to one project; disappears with it; no cross-project leakage |
-| B. User-global persistent | Linux `~/.local/share/localmind-cli/`, macOS `~/Library/Application Support/localmind-cli/`, Windows `%LOCALAPPDATA%\localmind-cli\` | Persists across projects, sessions, reinstalls |
-| C. Skill-repo-local | `<skill-install-dir>/.localmind/LocalMind.csv` | Travels with the repo clone; removed if install dir is deleted |
-| D. Custom path | Any path set in `LOCALMIND_LOG_PATH` | Maximum flexibility; user-managed |
+Options to present at install/configure time:
 
-Explain the privacy implication: the log contains full conversation text (user and
-assistant messages). Temporary storage means less persistence on disk; global
-storage means a long-lived record. Record the chosen value in the `.env` file at
-the install location, then confirm by printing the resolved absolute path actually
-in use (`python scripts/localmind_log.py path`). For option A, also add
-`.localmind/` and `LocalMind.csv` to the working project's `.gitignore`.
+| Option | Destination |
+|---|---|
+| A. Per-project temporary | `<working-project>/.localmind/LocalMind.csv` (gitignore it) |
+| B. User-global persistent | Linux `~/.local/share/localmind-cli/`, macOS `~/Library/Application Support/localmind-cli/`, Windows `%LOCALAPPDATA%\localmind-cli\` |
+| C. Skill-repo-local | `<skill-install-dir>/.localmind/LocalMind.csv` |
+| D. Custom path | Any path set in `LOCALMIND_LOG_PATH` |
 
-The log is append-only; columns are `timestamp, session_id, role, message` — one
-row per message. The header row is written automatically on first use.
+The log is append-only; columns are `timestamp, session_id, role, message`; header written on first use.
+
+## Privacy & clearing
+
+The log stores full conversation text (user and assistant messages) in plaintext CSV. Warn users never to paste secrets, tokens, or credentials into logged conversations — especially with option B (one long-lived global file). The supported reset is deleting the CSV file; the log is append-only by design and the script has no delete subcommand (do not attempt one). Keep every log location gitignored.
 
 ## Log commands
 
-All commands run with Python 3 from any directory; no third-party dependencies.
-Set `LOCALMIND_LOG_PATH` first if you chose option B, C, or D:
+Run these from the skill's install directory, or invoke the script by absolute path (`python3 <skill-dir>/scripts/localmind_log.py …`). All examples below use `python3`.
 
-- Append a message: `python scripts/localmind_log.py log <user|assistant> "<message text>" [--session ID]`
-- Keyword search of history: `python scripts/localmind_log.py query "<keywords>" [--limit N]`
-- Confirm the resolved destination: `python scripts/localmind_log.py path`
+- Append a message: `python3 scripts/localmind_log.py log <user|assistant> "<message text>" [--session ID]`
+- Keyword search of history: `python3 scripts/localmind_log.py query "<keywords>" [--limit N]`
+- Confirm the resolved destination: `python3 scripts/localmind_log.py path`
+
+The `log` session defaults to `$LOCALMIND_SESSION_ID` or `default`.
+
+## If something fails
+
+- No Python 3 (`python3 --version` fails): stop; tell the user to install Python 3, then retry. Do not attempt logging without it.
+- Write error naming a path: the destination is unwritable — set `LOCALMIND_LOG_PATH` elsewhere (or pick option B/D) and re-run.
+- Query returns nothing unexpected: check `path` output — the default log follows the working directory, so a different CWD means a different file.
+- Any other traceback: report it verbatim to the user; do not retry blindly.
 
 ## Core instructions (harness-neutral)
 
-1. Read this file top to bottom before first use.
-2. Determine the log destination per the configuration table above; set
-   `LOCALMIND_LOG_PATH` accordingly or accept the default, then confirm with
-   `python scripts/localmind_log.py path`.
-3. To append a conversation record, run `python scripts/localmind_log.py log`
-   with the role and message text (see "Log commands" above).
-4. To retrieve historical context, run `python scripts/localmind_log.py query`
-   and return matching rows to the user on request.
+1. Verify Python 3 first (`python3 --version`); if absent, stop and tell the user how to install it.
+2. Set `LOCALMIND_LOG_PATH` per the configuration table or accept the default; confirm with `python3 scripts/localmind_log.py path`.
+3. To append a record, run `log` with role and message text (see "Log commands").
+4. To retrieve context, run `query` and return matching rows on request.
 5. Never commit the log file; keep it ignored in any repository you operate within.
 
 ## Installation & harness notes
 
-This section is the only harness-aware part of this file; everything above it is
-harness-neutral. Installation is manual by design — there are no installer scripts.
-All targets below are first-class; pick whichever matches your setup.
+OpenCode conventionally installs user-level skills at `~/.config/opencode/skills/<skill-name>/SKILL.md`; verify against your installed harness version. The Claude Code path below follows the commonly cited convention — confirm it at execution time. On Windows use `Copy-Item -Recurse` / `mklink /D` in place of `cp -r` / `ln -s`.
 
-- **OpenCode (user-level):** convention verified on the reference machine:
-  `~/.config/opencode/skills/<skill-name>/SKILL.md` (one directory per skill).
-  Copy or symlink this directory to `~/.config/opencode/skills/localmind-cli/`:
-  `cp -r . ~/.config/opencode/skills/localmind-cli/` or
-  `ln -s "$(pwd)" ~/.config/opencode/skills/localmind-cli`.
-- **Claude Code (user-level):** no `~/.claude` directory existed on the reference
-  machine, so this path is documented per the commonly cited convention and should
-  be confirmed against your installed version at execution time. Copy or symlink to
-  `~/.claude/skills/localmind-cli/`: `mkdir -p ~/.claude/skills &&
-  cp -r . ~/.claude/skills/localmind-cli` or
-  `ln -s "$(pwd)" ~/.claude/skills/localmind-cli`.
-- **Project-level:** where a harness supports per-project skill directories, place
-  this directory (or a symlink to it) in the project's skill location for
-  project-scoped use; the exact directory name varies by harness.
-- **Generic — any directory, path-based usage:** the core instructions above are
-  self-contained and contain no harness-specific tool names. Any agent can be
-  pointed at this directory by path (e.g. a generic agent-skills folder such as
-  `~/.agents/skills/`); hand it this file and run the commands listed under
-  "Log commands".
-
-Detailed log-storage behavior is documented in `references/log-storage.md`.
+- **OpenCode (user-level):** copy or symlink this directory to `~/.config/opencode/skills/localmind-cli/`: `cp -r . ~/.config/opencode/skills/localmind-cli/` or `ln -s "$(pwd)" ~/.config/opencode/skills/localmind-cli`.
+- **Claude Code (user-level):** copy or symlink to `~/.claude/skills/localmind-cli/`: `mkdir -p ~/.claude/skills && cp -r . ~/.claude/skills/localmind-cli` or `ln -s "$(pwd)" ~/.claude/skills/localmind-cli`.
+- **Project-level:** where a harness supports per-project skill directories, place this directory (or a symlink) there; the name varies by harness.
+- **Generic — path-based usage:** point any agent at this directory by path (e.g. `~/.agents/skills/`) and run the commands under "Log commands".
