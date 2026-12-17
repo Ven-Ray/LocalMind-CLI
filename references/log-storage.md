@@ -1,6 +1,7 @@
 # Log storage reference
 
 Overview, options table, and commands live in `SKILL.md`; this page covers on-demand detail only.
+For the secrets warning and log-clearing procedure, see SKILL.md's "Privacy & clearing" section.
 
 ## Environment variable
 
