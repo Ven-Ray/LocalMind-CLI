@@ -16,29 +16,29 @@ LocalMind is a portable [Agent Skills](https://agentskills.io/specification) pac
 
 ## Requirements
 
-- Python 3 on PATH (for the bundled log script `scripts/localmind_log.py`, standard library only).
+- Python 3 on PATH (`python3`) — the bundled log script `scripts/localmind_log.py` uses only the standard library.
 - Any AI coding harness that supports the Agent Skills format — or none at all: the skill is plain markdown plus an optional script, so any agent can be pointed at this directory by path.
 
 ## Log storage options
 
-The destination is controlled by one environment variable, `LOCALMIND_LOG_PATH` (absolute or relative path to the CSV file; `~` is expanded). When unset, the default is `.localmind/LocalMind.csv` relative to the current working directory. Parent directories are created automatically before the first write. Choose at install/configure time:
+The destination is controlled by one environment variable, `LOCALMIND_LOG_PATH` (absolute or relative path to the CSV file; `~` is expanded). When unset, the default is `.localmind/LocalMind.csv` relative to the current working directory; parent directories are created automatically. Because the default follows the working directory, set `LOCALMIND_LOG_PATH` to an absolute path for any history you want searchable across sessions and projects; otherwise each directory starts a fresh log.
 
-| Option | Where logs are written | Persistence / privacy trade-off |
-|---|---|---|
-| A. Per-project temporary (inside the repository the skill is working in) | `<working-project>/.localmind/LocalMind.csv` — **gitignored by default** (`.localmind/` and `LocalMind.csv` added to the project's `.gitignore`; no version history, no tracking) | Tied to that project; disappears with it; no cross-project leakage. Best for scratch/experimental work. The filename `LocalMind.csv` is temporary by design — not tracked, erased when the project is deleted. |
-| B. User-global persistent | Linux: `~/.local/share/localmind-cli/LocalMind.csv` (XDG); macOS: `~/Library/Application Support/localmind-cli/`; Windows: `%LOCALAPPDATA%\localmind-cli\` | Memory persists across projects, sessions, and reinstalls. One shared history everywhere. |
-| C. Skill-repo-local | `<skill-install-dir>/.localmind/LocalMind.csv` | Travels with the repo clone; shared by all sessions using that install; removed if the install dir is deleted. |
-| D. Custom path | Any user-specified location via `LOCALMIND_LOG_PATH` | User-managed; maximum flexibility. |
+| Option | Destination |
+|---|---|
+| A. Per-project temporary | `<working-project>/.localmind/LocalMind.csv` (gitignore it) |
+| B. User-global persistent | Linux `~/.local/share/localmind-cli/`, macOS `~/Library/Application Support/localmind-cli/`, Windows `%LOCALAPPDATA%\localmind-cli\` |
+| C. Skill-repo-local | `<skill-install-dir>/.localmind/LocalMind.csv` |
+| D. Custom path | Any path set in `LOCALMIND_LOG_PATH` |
 
-Privacy note: the log contains full conversation text (user and assistant messages). Temporary storage means less persistence on disk; global storage means a long-lived record. Record your chosen value in the `.env` file at the install location, then confirm with `python scripts/localmind_log.py path`, which prints the resolved absolute path actually in use. For option A, also add `.localmind/` and `LocalMind.csv` to the working project's `.gitignore` (or a global gitignore rule).
+The log contains full conversation text — see Privacy & clearing in `SKILL.md`. Resolved-path examples and query semantics are in `references/log-storage.md`.
 
 ## Installation & harness notes
 
-Installation is manual by design — there are no installer scripts. All targets below are first-class; pick whichever matches your setup.
+Install into a directory named `localmind-cli` (the commands below do this): the Agent Skills spec requires the frontmatter `name` to match the skill's installed parent-directory name; the source checkout may keep any folder name.
+
+OpenCode conventionally installs user-level skills at `~/.config/opencode/skills/<skill-name>/SKILL.md`; verify against your installed harness version. The Claude Code path below follows the commonly cited convention — confirm it at execution time. On Windows use `Copy-Item -Recurse` / `mklink /D` in place of `cp -r` / `ln -s`.
 
 ### OpenCode (user-level)
-
-Convention verified on this machine: `~/.config/opencode/skills/<skill-name>/SKILL.md` (one directory per skill). Copy or symlink:
 
 ```bash
 # copy
@@ -48,8 +48,6 @@ ln -s "$(pwd)" ~/.config/opencode/skills/localmind-cli
 ```
 
 ### Claude Code (user-level)
-
-No `~/.claude` directory exists on this machine, so this path could not be verified locally. It is documented per the commonly cited convention and should be confirmed at execution time against your installed version:
 
 ```bash
 mkdir -p ~/.claude/skills
@@ -68,44 +66,21 @@ ln -s /path/to/LocalMind-CLI <project>/skills/localmind-cli
 
 ### Generic — any directory, path-based usage
 
-The skill is plain markdown plus an optional Python script with no harness-specific dependencies in its core instructions. Any agent can be pointed at this directory by path: hand it `SKILL.md` and follow the commands listed there (`python scripts/localmind_log.py log|query|path`). This works on setups that have no skills-directory convention at all — for example a generic agent-skills folder such as `~/.agents/skills/`.
+The skill is plain markdown plus an optional Python script with no harness-specific dependencies in its core instructions. Any agent can be pointed at this directory by path: hand it `SKILL.md` and follow the commands listed there (`python3 scripts/localmind_log.py log|query|path`). This works on setups that have no skills-directory convention at all — for example a generic agent-skills folder such as `~/.agents/skills/`.
 
 ## Usage
 
-All commands run with Python 3 from any directory. Set `LOCALMIND_LOG_PATH` first if you chose option B, C, or D:
+Run these from the skill's install directory, or invoke the script by absolute path (`python3 <skill-dir>/scripts/localmind_log.py …`). All examples below use `python3`. Set `LOCALMIND_LOG_PATH` first if you chose option B, C, or D:
 
-- Append a message: `python scripts/localmind_log.py log <user|assistant> "<message text>" [--session ID]`
-- Keyword search of history: `python scripts/localmind_log.py query "<keywords>" [--limit N]`
-- Confirm the resolved destination: `python scripts/localmind_log.py path`
+- Append a message: `python3 scripts/localmind_log.py log <user|assistant> "<message text>" [--session ID]`
+- Keyword search of history: `python3 scripts/localmind_log.py query "<keywords>" [--limit N]`
+- Confirm the resolved destination: `python3 scripts/localmind_log.py path`
 
 Detailed log-storage behavior is documented in `references/log-storage.md`.
 
-## Rollback contract
+## Uninstall
 
-The pre-skill-conversion state of this repository is recoverable from git history at any time. The rollback anchor is the tag `pre-skill-conversion` (at commit `931caef`, with a matching local branch `backup/pre-skill-conversion`). Recovery commands, as you would type them:
-
-**Full revert to the tagged snapshot:**
-
-```bash
-# inspect the tagged state without changing your branch
-git checkout pre-skill-conversion
-
-# or move main back onto it (discards later commits from main's tip)
-git reset --hard pre-skill-conversion
-```
-
-**Undo a single commit while keeping history append-only:**
-
-```bash
-git revert <sha>
-```
-
-**Uninstall the skill from your harnesses** — remove the symlink(s) created during manual installation:
-
-```bash
-rm ~/.config/opencode/skills/localmind-cli   # OpenCode install (if present)
-rm ~/.agents/skills/localmind-cli            # generic agent-skills install (if present)
-```
+Remove the install symlink(s) you created (`rm ~/.config/opencode/skills/localmind-cli`, `rm ~/.agents/skills/localmind-cli`), and delete the log file if you want the history erased (see Privacy in `SKILL.md`).
 
 ## License
 
