@@ -10,3 +10,6 @@ __pycache__/
 # LocalMind conversation log (configurable via LOCALMIND_LOG_PATH; default below)
 .localmind/
 LocalMind.csv
+# Editor directories
+.vscode/
+.idea/

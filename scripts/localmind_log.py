@@ -12,9 +12,9 @@ Portable by design: pathlib for all path handling, no hardcoded separators, no
 OS assumptions, standard library only (no third-party dependencies).
 
 Usage:
-    python localmind_log.py log <role> "<message>" [--session ID]
-    python localmind_log.py query "<keywords>" [--limit N]
-    python localmind_log.py path
+    python3 localmind_log.py log <role> "<message>" [--session ID]
+    python3 localmind_log.py query "<keywords>" [--limit N]
+    python3 localmind_log.py path
 
 CSV columns: timestamp, session_id, role, message — one row per message.
 """
@@ -39,15 +39,28 @@ def log_path() -> Path:
     return Path.cwd() / ".localmind" / "LocalMind.csv"
 
 
+def _write_error_exit(path: Path, exc: OSError) -> None:
+    """Print a single-line write error to stderr and exit with code 1."""
+    print(
+        f"Error: cannot write to {path}: {exc}. "
+        "Check LOCALMIND_LOG_PATH or choose another storage option.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+
 def ensure_log_file(path: Path) -> None:
     """Create parent directories and write the header row if the file is new."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
 
-    needs_header = not path.exists() or path.stat().st_size == 0
-    if needs_header:
-        with open(path, "w", encoding="utf-8", newline="") as f:
-            writer = csv.writer(f)
-            writer.writerow(COLUMNS)
+        needs_header = not path.exists() or path.stat().st_size == 0
+        if needs_header:
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                writer = csv.writer(f)
+                writer.writerow(COLUMNS)
+    except OSError as e:
+        _write_error_exit(path, e)
 
 
 def append_message(session_id: str, role: str, message: str) -> Path:
@@ -56,9 +69,12 @@ def append_message(session_id: str, role: str, message: str) -> Path:
     ensure_log_file(path)
 
     timestamp = datetime.now(timezone.utc).isoformat()
-    with open(path, "a", encoding="utf-8", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow([timestamp, session_id, role, message])
+    try:
+        with open(path, "a", encoding="utf-8", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow([timestamp, session_id, role, message])
+    except OSError as e:
+        _write_error_exit(path, e)
     return path
 
 
